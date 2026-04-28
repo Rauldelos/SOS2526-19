@@ -9,9 +9,7 @@
    * @property {number} z
    * @property {number} averageProductivityHour
    * @property {number} droughtImpact
-   * @property {number} earthquakeImpact
-   * @property {number} environmentalImpact
-   * @property {number} exposedPopulation
+   * @property {number} droughtDuration
    */
 
   /** @type {HTMLDivElement | undefined} */
@@ -26,8 +24,6 @@
 
   const API_WORKERS = '/api/v1/workers-productivity';
   const API_DROUGHTS = '/api/v1/drought-stats';
-  const API_EARTHQUAKES = '/api/v1/earthquakes';
-  const EARTHQUAKES_PAGE_SIZE = 10;
 
   /**
    * @param {unknown} valor
@@ -56,32 +52,11 @@
     }
 
     if (!respuesta.ok) {
-        throw new Error('No se han podido obtener todos los datos necesarios para la visualización.');
+      throw new Error('No se han podido obtener todos los datos necesarios para la visualizacion.');
     }
 
     const datos = await respuesta.json();
     return Array.isArray(datos) ? datos : [];
-  }
-
-  /**
-   * @returns {Promise<any[]>}
-   */
-  async function cargarEarthquakes() {
-    /** @type {any[]} */
-    const todos = [];
-    let pagina = 1;
-
-    while (true) {
-      const respuesta = await fetch(`${API_EARTHQUAKES}?page=${pagina}`);
-      const datos = await leerColeccion(respuesta);
-      todos.push(...datos);
-
-      if (datos.length < EARTHQUAKES_PAGE_SIZE) {
-        return todos;
-      }
-
-      pagina += 1;
-    }
   }
 
   /**
@@ -116,10 +91,10 @@
 
   /**
    * @param {any[]} droughts
-   * @returns {Map<string, number>}
+   * @returns {Map<string, { impact: number, duration: number }>}
    */
   function agregarSequias(droughts) {
-    /** @type {Map<string, number>} */
+    /** @type {Map<string, { impact: number, duration: number }>} */
     const acumulado = new Map();
 
     for (const item of droughts) {
@@ -131,37 +106,9 @@
         continue;
       }
 
-      acumulado.set(country, (acumulado.get(country) ?? 0) + severity * duration);
-    }
-
-    return acumulado;
-  }
-
-  /**
-   * @param {any[]} earthquakes
-   * @returns {Map<string, { impact: number, exposedPopulation: number }>}
-   */
-  function agregarTerremotos(earthquakes) {
-    /** @type {Map<string, { impact: number, exposedPopulation: number }>} */
-    const acumulado = new Map();
-
-    for (const item of earthquakes) {
-      const country = normalizarPais(item.country);
-      const severity = numeroFinito(item.severity);
-      const depth = numeroFinito(item.depth);
-      const exposedPopulation = numeroFinito(item.exposed_population);
-
-      if (!country || severity === null || depth === null) {
-        continue;
-      }
-
-      const actual = acumulado.get(country) ?? { impact: 0, exposedPopulation: 0 };
-      actual.impact += severity * depth;
-
-      if (exposedPopulation !== null) {
-        actual.exposedPopulation += exposedPopulation;
-      }
-
+      const actual = acumulado.get(country) ?? { impact: 0, duration: 0 };
+      actual.impact += severity * duration;
+      actual.duration += duration;
       acumulado.set(country, actual);
     }
 
@@ -171,37 +118,26 @@
   /**
    * @param {any[]} workers
    * @param {any[]} droughts
-   * @param {any[]} earthquakes
    * @returns {IntegratedPoint[]}
    */
-  function construirDatosIntegrados(workers, droughts, earthquakes) {
+  function construirDatosIntegrados(workers, droughts) {
     const productividadPorPais = agregarProductividad(workers);
     const sequiasPorPais = agregarSequias(droughts);
-    const terremotosPorPais = agregarTerremotos(earthquakes);
 
     return Array.from(productividadPorPais.keys())
-      .filter((country) => sequiasPorPais.has(country) && terremotosPorPais.has(country))
+      .filter((country) => sequiasPorPais.has(country))
       .map((country) => {
         const averageProductivityHour = productividadPorPais.get(country) ?? 0;
-        const droughtImpact = sequiasPorPais.get(country) ?? 0;
-        const earthquakeData = terremotosPorPais.get(country) ?? {
-          impact: 0,
-          exposedPopulation: 0
-        };
-        const earthquakeImpact = earthquakeData.impact;
-        const environmentalImpact = droughtImpact + earthquakeImpact;
-        const exposedPopulation = earthquakeData.exposedPopulation;
+        const droughtData = sequiasPorPais.get(country) ?? { impact: 0, duration: 0 };
 
         return {
           name: country,
           x: averageProductivityHour,
-          y: environmentalImpact,
-          z: exposedPopulation,
+          y: droughtData.impact,
+          z: Math.max(droughtData.duration, 1),
           averageProductivityHour,
-          droughtImpact,
-          earthquakeImpact,
-          environmentalImpact,
-          exposedPopulation
+          droughtImpact: droughtData.impact,
+          droughtDuration: droughtData.duration
         };
       });
   }
@@ -224,7 +160,7 @@
     await import('highcharts/highcharts-more');
 
     if (!chartContainer) {
-      throw new Error('No se ha podido inicializar el contenedor del gráfico.');
+      throw new Error('No se ha podido inicializar el contenedor del grafico.');
     }
 
     chart = Highcharts.chart(chartContainer, {
@@ -236,7 +172,7 @@
         }
       },
       title: {
-        text: 'Productividad, impacto ambiental y población expuesta'
+        text: 'Productividad e impacto de sequias'
       },
       xAxis: {
         title: {
@@ -245,7 +181,7 @@
       },
       yAxis: {
         title: {
-          text: 'Impacto ambiental combinado (sequias + terremotos)'
+          text: 'Impacto acumulado de sequias'
         }
       },
       tooltip: {
@@ -256,10 +192,8 @@
           return `
             <strong>${this.name}</strong><br/>
             Productividad media: ${formatearNumero(punto.averageProductivityHour)}<br/>
-            Impacto sequía: ${formatearNumero(punto.droughtImpact)}<br/>
-            Impacto terremotos: ${formatearNumero(punto.earthquakeImpact)}<br/>
-            Impacto total: ${formatearNumero(punto.environmentalImpact)}<br/>
-            Población expuesta: ${formatearNumero(punto.exposedPopulation)}
+            Impacto sequia: ${formatearNumero(punto.droughtImpact)}<br/>
+            Duracion acumulada: ${formatearNumero(punto.droughtDuration)} dias
           `;
         }
       },
@@ -280,22 +214,21 @@
 
   async function cargarVisualizacion() {
     try {
-      const [workers, droughts, earthquakes] = await Promise.all([
+      const [workers, droughts] = await Promise.all([
         fetch(API_WORKERS).then(leerColeccion),
-        fetch(API_DROUGHTS).then(leerColeccion),
-        cargarEarthquakes()
+        fetch(API_DROUGHTS).then(leerColeccion)
       ]);
 
-      const datosIntegrados = construirDatosIntegrados(workers, droughts, earthquakes);
+      const datosIntegrados = construirDatosIntegrados(workers, droughts);
 
       if (datosIntegrados.length === 0) {
         mensajeSinPaises =
-          'No hay países comunes entre las tres APIs para construir la visualización integrada.';
+          'No hay paises comunes entre las APIs para construir la visualizacion integrada.';
       }
 
       await pintarGrafico(datosIntegrados);
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Ha ocurrido un error al cargar la visualización.';
+      error = err instanceof Error ? err.message : 'Ha ocurrido un error al cargar la visualizacion.';
     } finally {
       cargando = false;
     }
@@ -318,7 +251,7 @@
 
 <main class="analytics-page">
   <header>
-    <p class="eyebrow">Visualización integrada grupal</p>
+    <p class="eyebrow">Visualizacion integrada</p>
     <h1>Productividad e impacto ambiental</h1>
   </header>
 
@@ -337,14 +270,10 @@
   <section class="descripcion">
     <h2>Descripcion</h2>
     <p>
-      Esta visualizacion integra las tres APIs del grupo utilizando el pais como dimension comun.
-      El eje X muestra la productividad por hora media de workers-productivity. El eje Y muestra
-      un impacto ambiental combinado: para cada pais se suma el impacto de sequias
-      (severity_km2 multiplicado por duration_day en cada registro de drought-stats) y el impacto
-      de terremotos (severity multiplicado por depth en cada registro de earthquakes). Por tanto,
-      un valor mas alto en el eje Y significa mayor exposicion acumulada a eventos ambientales
-      intensos o prolongados. El tamano de la burbuja representa la poblacion expuesta registrada
-      en earthquakes.
+      Esta visualizacion integra las APIs de workers-productivity y drought-stats utilizando el
+      pais como dimension comun. El eje X muestra la productividad por hora media. El eje Y muestra
+      el impacto acumulado de sequias, calculado como severity_km2 multiplicado por duration_day en
+      cada registro. El tamano de la burbuja representa la duracion acumulada de las sequias.
     </p>
   </section>
 </main>

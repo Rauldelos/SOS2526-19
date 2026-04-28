@@ -1,7 +1,7 @@
 {
-  "name": "sos2526-19",
+  "name": "sos2526-19-integracion",
   "version": "0.0.0",
-  "description": "- **Team**\r   - Pablo Rodríguez Armesto (https://github.com/PabloRodriguezArmesto)\r   - Raúl de los Reyes Benítez (https://github.com/Rauldelos)\r   - Javier Morales Jiménez (https://github.com/JaviMJ2)\r - **Project description**: Our project analyzes the relationship between the productivity per worker in several countries and data about droughts and earthquakes\r around these countries.\r - **Repository**: [gti-sos/SOS2526-19](https://github.com/gti-sos/SOS2526-19)",
+  "description": "- **Team**\r   - Pablo Rodriguez Armesto (https://github.com/PabloRodriguezArmesto)\r   - Raul de los Reyes Benitez (https://github.com/Rauldelos)\r - **Project description**: Stable integration copy exposing productivity per worker and drought stats APIs.\r - **URL**: https://sos2526-19-integracion.onrender.com/",
   "homepage": "https://github.com/gti-sos/SOS2526-19#readme",
   "bugs": {
     "url": "https://github.com/gti-sos/SOS2526-19/issues"
@@ -19,12 +19,10 @@
     "build-front": "cd src/front && npm install && npm run build",
     "dev-front": "cd src/front && npm run dev -- --open",
     "test-workers-productivity-api": "newman run test/api/api-RDB-tests.json -e test/api/api-RDB-test-env-local.json",
-    "test-earthquakes-api": "newman run test/api/api-JMJ-tests.json -e test/api/api-JMJ-test-env-local.json",
     "test-droughts-api": "newman run test/api/api-PRA-tests.json -e test/api/api-PRA-test-env-local.json",
     "test-workers-productivity": "start-server-and-test start http://localhost:3000 test-workers-productivity-api",
-    "test-earthquakes": "start-server-and-test start http://localhost:3000 test-earthquakes-api",
     "test-droughts": "start-server-and-test start http://localhost:3000 test-droughts-api",
-    "test": "npm run test-workers-productivity && npm run test-earthquakes && npm run test-droughts"
+    "test": "npm run test-workers-productivity && npm run test-droughts"
   },
   "dependencies": {
     "@seald-io/nedb": "^4.1.2",

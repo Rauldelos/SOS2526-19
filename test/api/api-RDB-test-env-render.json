@@ -4,7 +4,7 @@
 	"values": [
 		{
 			"key": "baseURL",
-			"value": "https://sos2526-19.onrender.com",
+			"value": "https://sos2526-19-integracion.onrender.com",
 			"type": "default",
 			"enabled": true
 		}
